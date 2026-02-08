@@ -1,6 +1,8 @@
 #include <bits/stdc++.h>
+#include <chrono>
 
 using namespace std;
+using namespace std::chrono;
 
 typedef struct maiores {
     int maior;
@@ -12,7 +14,7 @@ int overlap(string &A, string &B) {
     string s = B + "#" + A; 
     vector<int> pi(s.size(), 0);
 
-    for (int i = 1; i < s.size(); i++) {
+    for (size_t i = 1; i < s.size(); i++) {
         int j = pi[i - 1];
 
         while (j > 0 && s[i] != s[j])
@@ -55,7 +57,7 @@ int main (int argc, char **argv) {
 
     vector<string> x;
     x = read_strings_from_file(argv[1]);
-
+    auto start = steady_clock::now();
     int n = x.size();
 
     if (n == 0) {
@@ -118,6 +120,14 @@ int main (int argc, char **argv) {
         i++;
         result = x[i];
     }
+
+    auto end = steady_clock::now();
+    auto elapsed = duration_cast<duration<double>>(end - start);
     cout << result << '\n';
+
+
+        cout << "Tempo de execucao: "
+         << elapsed.count()
+         << " segundos\n";
 
 }
