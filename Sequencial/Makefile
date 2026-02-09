@@ -8,4 +8,4 @@ clean:
 	rm -rf shsup
 
 shsup: shortest_superstring_matrix.cc
-	$(CXX) -std=c++11 -fopenmp -Wall -O3 shortest_superstring_matrix.cc -o shsup
+	$(CXX) -std=c++11 -Wall -O3 shortest_superstring_matrix.cc -o shsup

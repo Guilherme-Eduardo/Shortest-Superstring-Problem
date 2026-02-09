@@ -7,6 +7,7 @@
 #include <omp.h>
 #include <iterator>
 #include <fstream>
+#include <climits>
 #include <vector>
 
 
@@ -177,64 +178,92 @@ overlap_value (const String& s, const String& t) -> SizeType <String>
 }
 
 
-/* Faz a concatenação real das duas strings, colando pela sobreposição */
-auto
-overlap (const String& s, const String& t) -> String
+// /* Faz a concatenação real das duas strings, colando pela sobreposição */
+// auto
+// overlap (const String& s, const String& t) -> String
+// {
+//     String c = commom_suffix_and_prefix (s, t) ;
+//     return s + remove_prefix (t, size (c)) ;
+// }
+
+
+int overlap(const string &A, const string &B){
+    
+    string s = B + "#" + A; 
+    vector<int> pi(s.size(), 0);
+
+    for (size_t i = 1; i < s.size(); i++) {
+        int j = pi[i - 1];
+
+        while (j > 0 && s[i] != s[j])
+            j = pi[j - 1];
+        
+        if (s[i] == s[j])
+            j++;
+        
+        pi[i] = j;
+    }
+
+    return pi.back();
+}
+
+string overlap_merge(const string &A, const string &B)
 {
-    String c = commom_suffix_and_prefix (s, t) ;
-    return s + remove_prefix (t, size (c)) ;
+    int k = overlap(A,B);
+    return A + B.substr(k);
 }
 
 
-/* Remove o par do conjunto para inserir a fusao do overlap de a e b */
-inline auto
-pop_two_elements_and_push_overlap
-        (Set <String>& ss, const Pair <String, String>& p) -> Set <String>&
-{
-    ss = remove (ss, p.first)  ;
-    ss = remove (ss, p.second) ;
-    ss = push   (ss, overlap (p.first, p.second)) ;
-    return ss ;
-}
 
-
+/* Remove o par do conjunto para inserir a fusao do overlap de a e b. Matriz linear */
 Pair<int,int> find_best_pair(const vector<int>& matrix, int n)
 {
-    int best_val = matrix[1];
-    int best_pos = 1;
+    /* Verifica o n° de threads disponíveis*/
+    int num_threads = omp_get_max_threads();
+
+    /* Vetor de posicoes e valores onde cada thread salvará no seu respectivo index*/
+    vector<int> best_vals(num_threads, INT_MIN);
+    vector<int> best_poss(num_threads, -1);
 
     #pragma omp parallel
     {
-        int local_best_val = best_val;
-        int local_best_pos = best_pos;
+        /* id da thread */
+        int tid = omp_get_thread_num();
 
-        #pragma omp for
+        /* Cada thread armazena o seu melhor resultado*/
+        int local_best_val = INT_MIN;
+        int local_best_pos = -1;
+
+        #pragma omp for nowait
         for(int pos = 0; pos < n*n; pos++)
         {
-            int i = pos / n;
-            int j = pos % n;
-
-            if(i != j && matrix[pos] > local_best_val)
+            if(matrix[pos] > local_best_val)
             {
                 local_best_val = matrix[pos];
                 local_best_pos = pos;
             }
         }
 
-        #pragma omp critical
-        {
-            if(local_best_val > best_val ||
-              (local_best_val == best_val && local_best_pos < best_pos))
-            {
-                best_val = local_best_val;
-                best_pos = local_best_pos;
-            }
-        }
+        best_vals[tid] = local_best_val;
+        best_poss[tid] = local_best_pos;
     }
 
+    
+    int best_val = INT_MIN;
+    int best_pos = -1;
+
+    for(int t = 0; t < num_threads; t++)
+    {
+        if(best_vals[t] > best_val ||
+          (best_vals[t] == best_val && best_poss[t] < best_pos))
+        {
+            best_val = best_vals[t];
+            best_pos = best_poss[t];
+        }
+    }
+    /* Retorna linha e coluna*/
     return {best_pos / n, best_pos % n};
 }
-
 
 
 
@@ -309,46 +338,37 @@ String shortest_superstring(vector<String> t)
     vector<int> matrix(n*n, -1);
 
     #pragma omp parallel for collapse(2)
-    for (int i=0; i<n; i++)
-        for (int j = 0; j<n; j++)
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j< n; j++)
             if(i != j)
-                matrix[i*n+j] = overlap_value(t[i],t[j]);
+                matrix[i*n+j] = overlap(t[i],t[j]);
 
     /* Inicialmente recebe o tamanho do vetor. Depois vai decrementando*/
     int active = n;
 
     while(active > 1)
     {
-        Pair<int,int> best =find_best_pair(matrix, n);
+        Pair<int,int> best = find_best_pair(matrix, n);
 
 
         int i = best.first;
         int j = best.second;
 
-        t[i] =
-            overlap(t[i], t[j]);
-
+        t[i] = overlap_merge(t[i], t[j]);
         t[j] = "";
 
-        for(int k=0;k<n;k++)
-        {
-            matrix[j*n+k] = -1;
-            matrix[k*n+j] = -1;
+        for(int k = 0; k < n; k++) {
+            matrix[j * n + k] = -1;
+            matrix[k * n + j] = -1;
         }
 
         #pragma omp parallel for
-        for(int k=0;k<n;k++)
-        {
-            if(t[k] != "" && k!=i)
-            {
-                matrix[i*n+k] =
-                    overlap_value(t[i],t[k]);
-
-                matrix[k*n+i] =
-                    overlap_value(t[k],t[i]);
+        for(int k = 0; k < n; k++) {
+            if(t[k] != "" && k!=i) {
+                matrix[i*n+k] = overlap(t[i],t[k]);
+                matrix[k*n+i] = overlap(t[k],t[i]);
             }
-            else
-            {
+            else {
                 matrix[i*n+k] = -1;
                 matrix[k*n+i] = -1;
             }
@@ -380,9 +400,6 @@ main (int argc, char const* argv[]) -> int
     auto elapsed = duration_cast<duration<double>>(end - start);
     write_string_to_standard_ouput(t);
 
-        cout << "Tempo de execucao: "
-         << elapsed.count()
-         << " segundos\n";
-
+    cout << "Tempo de execucao: " << elapsed.count() << " segundos\n";
     return 0 ;
 }
